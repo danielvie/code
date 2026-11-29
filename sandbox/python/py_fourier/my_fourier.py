@@ -59,21 +59,21 @@ def _(build_target, compute_dc, make_grid, match_percent):
     return dc_wave, target, xs
 
 
-@app.function
-def compute_wave(target, xs, k, basis_fn):
-    # 1. build a unit-amplitude test wave with k full cycles
-    probe = basis_fn(k*xs)
+@app.cell
+def _(np):
+    def compute_wave(target, xs, k, fn_basis):
+        # 1. build a unit-amplitude test wave with k full cycles
+        probe = fn_basis(k*xs)
 
-    # 2. multiply target by the probe at every sample point
-    product = target*probe
+        # 2. find the best-fit scale for the probe
+        weight = np.mean(target*probe)/np.mean(probe**2)
 
-    # 3. average the product and double it to get the amplitude
-    weight = 2.0*(sum(product) / len(target))
+        # 3. scale the probe by that amplitude
+        wave = probe*weight
+    
+        return wave
 
-    # 4. scale the probe by that amplitude
-    # wave = [weight*p for p in probe]
-    wave = probe*weight
-    return wave
+    return (compute_wave,)
 
 
 @app.cell
@@ -83,21 +83,16 @@ def _(mo):
 
 
 @app.cell
-def _(N, dc_wave, match_percent, mo, np, plt, target, xs):
+def _(N, compute_wave, dc_wave, match_percent, mo, np, plt, target, xs):
+    def compute_step(target, xs, k):
+        wave_cos = compute_wave(target, xs, k, np.cos)
+        wave_sine = compute_wave(target, xs, k, np.sin)
+        return wave_cos, wave_sine
+
     W = [dc_wave]
 
-    def compute_step(k, W=None):
-        # cosine
-        c_wave = compute_wave(target, xs, k, np.cos)
-
-        # sin
-        s_wave = compute_wave(target, xs, k, np.sin)
-
-        W.append(c_wave)
-        W.append(s_wave)
-
-    for i in range(1,N.value+1):
-        compute_step(i, W)
+    for k in range(1,N.value+1):
+        W.extend(compute_step(target, xs, k))
 
     approx = np.sum(W, 0)
 
