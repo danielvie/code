@@ -6,28 +6,23 @@ app = marimo.App(width="medium")
 
 @app.cell
 def _():
-    import math
+    import marimo as mo
     import matplotlib.pyplot as plt
 
-    import marimo as mo
     import numpy as np
 
-    return math, mo, np, plt
+    return mo, np, plt
 
 
 @app.cell
-def _(math):
+def _(np):
     def make_grid(n=512):
-        return [2 * math.pi * i/n for i in range(n)]
+        return np.linspace(0, 2*np.pi, n, endpoint=False)
 
     def build_target(xs):
-        target = []
-        for x in xs:
-            rise = 0.5 * (1 + math.tanh((x - 0.22 * math.pi) / 0.11))
-            fall = 0.5 * (1 - math.tanh((x - 1.02 * math.pi) / 0.11))
-            y = -0.34 + 1.18 * (rise * fall)
-            target.append(y)
-        return target
+        rise = 0.5 * (1 + np.tanh((xs - 0.22 * np.pi) / 0.11))
+        fall = 0.5 * (1 - np.tanh((xs - 1.02 * np.pi) / 0.11))
+        return -0.34 + 1.18 * (rise * fall)
 
     return build_target, make_grid
 
@@ -36,10 +31,10 @@ def _(math):
 def _():
     def match_percent(target, approx):
         # sqaured error between target and our current sum
-        err_sq = sum((t-a)**2 for t, a in zip(target, approx))
+        err_sq = sum((target-approx)**2)
 
         # total energy of the target signal
-        sig_sq = sum(t**2 for t in target)
+        sig_sq = sum(target**2)
         return max(0.0, (1.0 - err_sq/sig_sq)*100.0)
 
     def compute_dc(target):
@@ -66,18 +61,19 @@ def _(build_target, compute_dc, make_grid, match_percent):
 
 @app.function
 def compute_wave(target, xs, k, basis_fn):
-    # 1. build a unit-amplitude test wve with k full cycles
-    probe = [basis_fn(k*x) for x in xs]
+    # 1. build a unit-amplitude test wave with k full cycles
+    probe = basis_fn(k*xs)
 
     # 2. multiply target by the probe at every sample point
-    product = [t*p for t, p in zip(target, probe)]
+    product = target*probe
 
     # 3. average the product and double it to get the amplitude
     weight = 2.0*(sum(product) / len(target))
 
     # 4. scale the probe by that amplitude
-    wave = [weight*p for p in probe]
-    return weight, wave
+    # wave = [weight*p for p in probe]
+    wave = probe*weight
+    return wave
 
 
 @app.cell
@@ -87,15 +83,15 @@ def _(mo):
 
 
 @app.cell
-def _(N, dc_wave, match_percent, math, mo, np, plt, target, xs):
+def _(N, dc_wave, match_percent, mo, np, plt, target, xs):
     W = [dc_wave]
 
-    def compute_step(k, W=[]):
+    def compute_step(k, W=None):
         # cosine
-        c_weight, c_wave = compute_wave(target, xs, k, math.cos)
+        c_wave = compute_wave(target, xs, k, np.cos)
 
         # sin
-        s_weight, s_wave = compute_wave(target, xs, k, math.sin)
+        s_wave = compute_wave(target, xs, k, np.sin)
 
         W.append(c_wave)
         W.append(s_wave)
@@ -112,6 +108,11 @@ def _(N, dc_wave, match_percent, math, mo, np, plt, target, xs):
     ax.legend()
 
     mo.hstack([fig, N], align='center', justify='start', gap=2)
+
+
+@app.cell
+def _(np):
+    np.sin(1)*np.cos(2) + np.cos(1)*np.sin(2)
 
 
 if __name__ == "__main__":
