@@ -1,113 +1,93 @@
 import marimo
 
 __generated_with = "0.26.0"
-app = marimo.App(width="medium")
+app = marimo.App()
 
 
 @app.cell
 def _():
     import marimo as mo
-    import matplotlib.pyplot as plt
-
     import numpy as np
+    import matplotlib.pyplot as plt
 
     return mo, np, plt
 
 
 @app.cell
-def _(np):
-    def make_grid(n=512):
-        return np.linspace(0, 2*np.pi, n, endpoint=False)
-
-    def build_target(xs):
-        rise = 0.5 * (1 + np.tanh((xs - 0.22 * np.pi) / 0.11))
-        fall = 0.5 * (1 - np.tanh((xs - 1.02 * np.pi) / 0.11))
-        return -0.34 + 1.18 * (rise * fall)
-
-    return build_target, make_grid
-
-
-@app.cell
-def _():
-    def match_percent(target, approx):
-        # sqaured error between target and our current sum
-        err_sq = sum((target-approx)**2)
-
-        # total energy of the target signal
-        sig_sq = sum(target**2)
-        return max(0.0, (1.0 - err_sq/sig_sq)*100.0)
-
-    def compute_dc(target):
-        weight = sum(target)/len(target)
-        wave = [weight] * len(target)
-        return weight, wave
-
-    return compute_dc, match_percent
-
-
-@app.cell
-def _(build_target, compute_dc, make_grid, match_percent):
-    xs = make_grid(512)
-    target = build_target(xs)
-
-    running_sum = [0.0]*len(target)
-
-    # start with DC
-    dc_weight, dc_wave = compute_dc(target)
-    running_sum = [s + w for s, w in zip(running_sum, dc_wave)]
-    print(f"Step 0 (DC): weight = {dc_weight:+.4f}, match = {match_percent(target, running_sum):.1f}")
-    return dc_wave, target, xs
-
-
-@app.cell
-def _(np):
-    def compute_wave(target, xs, k, fn_basis):
-        # 1. build a unit-amplitude test wave with k full cycles
-        probe = fn_basis(k*xs)
-
-        # 2. find the best-fit scale for the probe
-        weight = np.mean(target*probe)/np.mean(probe**2)
-
-        # 3. scale the probe by that amplitude
-        wave = probe*weight
-    
-        return wave
-
-    return (compute_wave,)
-
-
-@app.cell
 def _(mo):
-    N = mo.ui.slider(1,35,step=1, show_value=True)
+    N = mo.ui.slider(1, 50, step=1, show_value=True)
     return (N,)
 
 
 @app.cell
-def _(N, compute_wave, dc_wave, match_percent, mo, np, plt, target, xs):
-    def compute_step(target, xs, k):
-        wave_cos = compute_wave(target, xs, k, np.cos)
-        wave_sine = compute_wave(target, xs, k, np.sin)
-        return wave_cos, wave_sine
+def _(np, plt):
+    def build_grid(n=512):
+        return np.linspace(0, 2*np.pi, n, endpoint=False)
 
-    W = [dc_wave]
+    def build_target(xs):
+        target  = np.ones_like(xs)*4.3
+        slope   = 0.1
 
-    for k in range(1,N.value+1):
-        W.extend(compute_step(target, xs, k))
+        target += (1 + np.tanh((xs - 1)/slope))
+        target += (1 - np.tanh((xs - 1.5)/slope))
+        target += (1 + np.tanh((xs - 2.5)/slope))
+        target += (1 - np.tanh((xs - 2.8)/slope))
+        target += (1 - np.tanh((xs - 2.8)/slope))
+        target += (1 + np.tanh((xs - 2.5)))
+    
+        return target
 
-    approx = np.sum(W, 0)
+    xs = build_grid()
+    target = build_target(xs)
 
-    fig, ax = plt.subplots()
-    ax.plot(xs, target, label='target')
-    ax.plot(xs, approx, label='approx')
-    ax.set_title(f'match: {match_percent(target, approx):.2f}%')
-    ax.legend()
-
-    mo.hstack([fig, N], align='center', justify='start', gap=2)
+    plt.plot(xs, target)
+    return target, xs
 
 
 @app.cell
-def _(np):
-    np.sin(1)*np.cos(2) + np.cos(1)*np.sin(2)
+def _(N, mo, np, plt, target, xs):
+    def compute_wave(target, xs, k, fun):
+        # probe
+        probe = fun(k*xs)
+
+        # weight
+        weight = np.dot(target, probe)/np.dot(probe, probe)
+
+        # wave
+        wave = weight*probe
+
+        return wave
+
+    def compute_match(target, approx):
+        # centered signal
+        centered = target - target.mean()
+        sig_sq   = np.dot(centered, centered)
+
+        # error
+        err = target - approx
+        err_sq = np.dot(err, err)
+
+        # percentage
+        return max(0.0, (1.0 - err_sq/sig_sq)*100.0)
+
+    # dc signal
+    W = [compute_wave(target, xs, 0, np.cos)]
+
+    # waves
+    for k in range(1, N.value+1):
+        W.append(compute_wave(target, xs, k, np.cos))
+        W.append(compute_wave(target, xs, k, np.sin))
+
+    # compute approx
+    approx = np.sum(W, 0)
+
+    fig, ax = plt.subplots(1, 1)
+
+    ax.plot(xs, target)
+    ax.plot(xs, approx)
+    ax.set_title(f"match: {compute_match(target, approx):.2f}%")
+
+    mo.hstack([ax, N])
 
 
 if __name__ == "__main__":
